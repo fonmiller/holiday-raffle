@@ -227,13 +227,22 @@ function apply(res){
     $("updated").textContent="Updated "+new Date().toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
     render()}
 }
+// Guests read the public feed (names and ticket numbers only).
+// Host mode reads the full ledger with the host key, so payment details never go out publicly.
+async function readLedger(){
+  if(!isHost())return getData(false);
+  const res=await post("check");
+  if(res&&res.error==="bad_key"){setKey(null);return getData(false)}
+  return res;
+}
 async function refresh(){
   if(busy||rolling)return;
-  try{apply(await getData(false))}
+  try{apply(await readLedger())}
   catch(e){$("updated").textContent="Can't reach the ledger right now. Retrying…"}
   // Check Venmo in the background, at most every 20 seconds, without slowing the page.
   if(Date.now()-lastSync>20000){lastSync=Date.now();
-    getData(true).then(r=>{if(!busy&&!rolling)apply(r)}).catch(()=>{})}
+    getData(true).then(r=>{if(busy||rolling)return;
+      if(isHost())readLedger().then(apply).catch(()=>{});else apply(r)}).catch(()=>{})}
 }
 
 /* ---------- Render ---------- */

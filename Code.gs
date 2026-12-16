@@ -24,7 +24,18 @@ function setAdminKey() {
 function doGet(e) {
   // The page asks for ?sync=1 in the background, so normal loads never wait on Gmail.
   if (e && e.parameter && e.parameter.sync) maybeSyncVenmo_();
-  return json_({ ok: true, entries: readEntries_(), draw: readDraw_() });
+  return json_({ ok: true, entries: publicEntries_(readEntries_()), draw: readDraw_() });
+}
+
+// The public feed only carries what guests see on the page: names, ticket numbers and minigame wins.
+// Payment method, paid/owed status and notes (Venmo memos, extra-amount flags) go only to host mode.
+function publicEntries_(entries) {
+  return entries.map(x => ({
+    id: x.id, at: x.at, name: x.name, qty: x.qty, from: x.from, to: x.to,
+    kind: x.kind === 'Game' ? 'Game' : 'Ticket',
+    paid: true,
+    note: x.kind === 'Game' ? x.note : ''
+  }));
 }
 
 // Checks Venmo emails whenever the page refreshes, at most once every VENMO_CHECK_SECONDS.
@@ -48,6 +59,9 @@ function doPost(e) {
 
   const key = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
   if (!key || body.key !== key) return json_({ ok: false, error: 'bad_key' });
+
+  // Host mode's read of the full ledger: no lock needed, nothing is written.
+  if (body.action === 'check') return json_({ ok: true, entries: readEntries_(), draw: readDraw_() });
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
