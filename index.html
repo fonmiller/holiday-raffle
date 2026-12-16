@@ -341,7 +341,12 @@ function totals(){
 
 /* ---------- Prize wheel ---------- */
 // Festive slice colors: [fill, text, candy-cane stripes?]
-const SLICE=[["#c0233f","#fff",0],["#1d5c43","#fff",0],["#d9a530","#3b2400",0],["#f6efe0","#7d1a2c",1],["#8e1b30","#fff",0],["#2f7a57","#fff",0]];
+// Each ticket owner gets one festive style: a Christmas color plus a holiday texture.
+// [base, label color, texture accent]
+const XMAS=[["#c0233f","#fff","#ffffff"],["#1d5c43","#fff","#f2c35a"],["#d9a530","#3b2400","#8e1b30"],["#f6efe0","#8e1b30","#c0233f"],["#7d1a2c","#fff","#f2c35a"],["#b9c8d4","#123d2c","#ffffff"]];
+const TEXTURES=["solid","candy","snow","ribbon","plaid"];
+// 30 styles. Consecutive owners differ in color, and textures change every six owners.
+const styleFor=i=>{const c=XMAS[i%XMAS.length],t=TEXTURES[Math.floor(i/XMAS.length)%TEXTURES.length];return {base:c[0],text:c[1],accent:c[2],tex:t}};
 const BULB_C=["#ff4d4d","#ffd23f","#3ee08a","#ffffff","#5fb8ff"];
 let wheelR=0, frozenSegs=null, highlight=null, anim=null;
 let vel=0, flap=0, lastSeg=-1, lightsPhase=0, celebrateUntil=0, spinMsg="", lastClick=0;
@@ -359,6 +364,7 @@ function computeSegs(skip){
   // Labels: first name, plus a last initial when two people share a first name ("Matt O.")
   const first=n=>n.split(/\s+/)[0]||n, count={};
   pools.forEach(p=>{const f=first(p.name).toLowerCase();count[f]=(count[f]||0)+1});
+  pools.forEach((p,i)=>{p.style=styleFor(i)});
   pools.forEach(p=>{const parts=p.name.split(/\s+/),f=first(p.name);p.label=count[f.toLowerCase()]>1&&parts.length>1?`${f} ${parts[parts.length-1][0].toUpperCase()}.`:f});
   const all=pools.flatMap(p=>p.tickets),total=all.length;if(!total)return[];
   const rand=rng(all.slice().sort((a,b)=>a-b).reduce((h,t)=>Math.imul(h^t,2654435761)>>>0,total));
@@ -369,10 +375,57 @@ function computeSegs(skip){
     const live=pools.filter(p=>p.tickets.length).map(p=>({p,r:rand()})).sort((a,b)=>b.p.tickets.length-a.p.tickets.length||a.r-b.r).map(x=>x.p);
     const pick=live.find(p=>p.key!==prev)||live[0];order.push({pool:pick,ticket:pick.tickets.pop()});prev=pick.key}
   const span=TAU/total;
-  return order.map((o,i)=>({key:o.pool.key,name:o.pool.name,label:o.pool.label,ticket:o.ticket,n:1,a0:i*span,a1:(i+1)*span,total,color:SLICE[i%SLICE.length]}));
+  return order.map((o,i)=>({key:o.pool.key,name:o.pool.name,label:o.pool.label,ticket:o.ticket,n:1,a0:i*span,a1:(i+1)*span,total,style:o.pool.style}));
 }
 const segAt=(segs,R)=>{const t=((-Math.PI/2-R)%TAU+TAU)%TAU;return segs.findIndex(x=>t>=x.a0&&t<x.a1)};
 
+// The wheel face (slices, textures, pegs, names) is drawn once into an offscreen canvas
+// and redrawn only when the tickets or the size change; each frame just rotates it.
+let face=null,faceKey="";
+function paintTexture(ctx,st,r){
+  ctx.save();
+  if(st.tex==="candy"){ctx.strokeStyle=st.accent;ctx.globalAlpha=.5;ctx.lineWidth=r*0.045;
+    for(let k=-r*2;k<r*2;k+=r*0.13){ctx.beginPath();ctx.moveTo(k,-r);ctx.lineTo(k+r,r);ctx.stroke()}}
+  else if(st.tex==="snow"){ctx.fillStyle=st.accent;ctx.globalAlpha=.7;const g=r*0.075;let row=0;
+    for(let y=-r;y<r;y+=g,row++)for(let x=-r+(row%2?g/2:0);x<r;x+=g){ctx.beginPath();ctx.arc(x,y,r*0.013,0,TAU);ctx.fill()}}
+  else if(st.tex==="ribbon"){ctx.strokeStyle=st.accent;ctx.globalAlpha=.6;ctx.lineWidth=r*0.03;
+    for(let rr=r*0.34;rr<r;rr+=r*0.13){ctx.beginPath();ctx.arc(0,0,rr,0,TAU);ctx.stroke()}}
+  else if(st.tex==="plaid"){ctx.fillStyle=st.accent;ctx.globalAlpha=.22;const g=r*0.2;
+    for(let k=-r;k<r;k+=g){ctx.fillRect(k,-r,g*0.32,2*r);ctx.fillRect(-r,k,2*r,g*0.32)}
+    ctx.globalAlpha=.5;ctx.strokeStyle=st.accent;ctx.lineWidth=1;
+    for(let k=-r+g*0.6;k<r;k+=g){ctx.beginPath();ctx.moveTo(k,-r);ctx.lineTo(k,r);ctx.moveTo(-r,k);ctx.lineTo(r,k);ctx.stroke()}}
+  ctx.restore();
+}
+function buildFace(segs,size,r,dpr){
+  const R=Math.ceil(r+2),c=document.createElement("canvas");c.width=c.height=Math.round(2*R*dpr);
+  const ctx=c.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);ctx.translate(R,R);
+  if(!segs.length){ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fillStyle="#f6efe0";ctx.fill();return {c,R}}
+  for(const sg of segs){
+    ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,sg.a0,sg.a1+0.002);ctx.closePath();
+    const g=ctx.createRadialGradient(0,0,r*0.2,0,0,r);g.addColorStop(0,sg.style.base);g.addColorStop(1,shade(sg.style.base,-0.2));
+    ctx.fillStyle=g;ctx.fill();ctx.clip();paintTexture(ctx,sg.style,r);ctx.restore();
+  }
+  // Gold lines between owners, thin ones between an owner's own neighboring tickets; casino pegs
+  const pr=segs.length>1?Math.max(1.6,Math.min(3.2,(TAU/segs.length)*r*0.14)):0;
+  if(segs.length>1)segs.forEach((sg,i)=>{const prev=segs[(i-1+segs.length)%segs.length],sameOwner=prev.key===sg.key;
+    ctx.beginPath();ctx.moveTo(Math.cos(sg.a0)*r*0.28,Math.sin(sg.a0)*r*0.28);ctx.lineTo(Math.cos(sg.a0)*r,Math.sin(sg.a0)*r);
+    ctx.lineWidth=sameOwner?0.6:(segs.length>60?1.1:1.7);ctx.strokeStyle=sameOwner?"rgba(242,195,90,.45)":"#f2c35a";ctx.stroke();
+    ctx.beginPath();ctx.arc(Math.cos(sg.a0)*(r-pr-3),Math.sin(sg.a0)*(r-pr-3),pr,0,TAU);ctx.fillStyle="#fff3c4";ctx.fill();ctx.lineWidth=.8;ctx.strokeStyle="#7a5310";ctx.stroke()});
+  // First-name labels pointing out from the center
+  for(const sg of segs){
+    const span=sg.a1-sg.a0,mid=segs.length===1?-Math.PI/2:(sg.a0+sg.a1)/2;
+    let fs=Math.min(20,size/18,segs.length===1?20:span*r*0.62);if(fs<6.5)continue;
+    const font=f=>`800 ${f}px "Big Shoulders Display", Impact, sans-serif`;
+    let label=sg.label.toUpperCase();const maxW=r*0.66-16;ctx.font=font(fs);
+    while(ctx.measureText(label).width>maxW&&fs>7){fs-=0.5;ctx.font=font(fs)}
+    while(ctx.measureText(label).width>maxW&&label.length>3)label=label.slice(0,-2)+"…";
+    ctx.save();ctx.rotate(mid);ctx.textAlign="right";ctx.textBaseline="middle";
+    // A soft outline keeps names readable over any texture
+    ctx.lineJoin="round";ctx.lineWidth=Math.max(2,fs*0.22);ctx.strokeStyle=sg.style.text==="#fff"?"rgba(0,0,0,.45)":"rgba(255,255,255,.7)";
+    const x=r-12-pr*2;ctx.strokeText(label,x,0);ctx.fillStyle=sg.style.text;ctx.fillText(label,x,0);ctx.restore();
+  }
+  return {c,R};
+}
 function drawWheel(now){
   const c=$("wheel"),size=c.clientWidth;if(!size)return;
   const dpr=Math.min(devicePixelRatio||1,3),px=Math.round(size*dpr);
@@ -381,12 +434,13 @@ function drawWheel(now){
   const cx=size/2,cy=size*0.52,ring=size*0.055,r=size*0.43-ring*0.2;
   const segs=frozenSegs||computeSegs(isHost()&&skipWinners);
   const party=now<celebrateUntil;
+  const key=size+"|"+dpr+"|"+segs.map(x=>x.ticket+":"+x.key).join(",");
+  if(key!==faceKey){face=buildFace(segs,size,r,dpr);faceKey=key}
 
   // Outer rim: pine-green band with gold edges and chasing bulbs
   ctx.save();ctx.shadowColor="rgba(0,0,0,.35)";ctx.shadowBlur=18;ctx.shadowOffsetY=6;
   ctx.beginPath();ctx.arc(cx,cy,r+ring,0,TAU);ctx.fillStyle="#123d2c";ctx.fill();ctx.restore();
   ctx.lineWidth=3;ctx.strokeStyle="#f2c35a";ctx.beginPath();ctx.arc(cx,cy,r+ring-1.5,0,TAU);ctx.stroke();
-  ctx.beginPath();ctx.arc(cx,cy,r+1,0,TAU);ctx.stroke();
   const nb=30;
   for(let i=0;i<nb;i++){const a=i/nb*TAU-Math.PI/2,bx=cx+Math.cos(a)*(r+ring/2),by=cy+Math.sin(a)*(r+ring/2);
     const col=BULB_C[i%BULB_C.length];
@@ -394,39 +448,15 @@ function drawWheel(now){
     ctx.save();if(lit){ctx.shadowColor=col;ctx.shadowBlur=12}
     ctx.globalAlpha=lit?1:0.3;ctx.beginPath();ctx.arc(bx,by,ring*0.24,0,TAU);ctx.fillStyle=party?"#ffe27a":col;ctx.fill();ctx.restore()}
 
-  // Slices
+  // The face, rotated
   ctx.save();ctx.translate(cx,cy);ctx.rotate(wheelR);
-  if(!segs.length){ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fillStyle="#f6efe0";ctx.fill()}
-  for(const sg of segs){
-    ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,sg.a0,sg.a1);ctx.closePath();
-    const g=ctx.createRadialGradient(0,0,r*0.2,0,0,r);g.addColorStop(0,sg.color[0]);g.addColorStop(1,shade(sg.color[0],-0.22));
-    ctx.fillStyle=g;ctx.fill();ctx.clip();
-    if(sg.color[2]){ctx.strokeStyle="rgba(192,35,63,.22)";ctx.lineWidth=r*0.07;for(let k=-r*2;k<r*2;k+=r*0.2){ctx.beginPath();ctx.moveTo(k,-r);ctx.lineTo(k+r,r);ctx.stroke()}}
-    if(highlight===sg.ticket){ctx.fillStyle=`rgba(255,240,180,${0.18+0.17*Math.sin(now/180)})`;ctx.fillRect(-r,-r,2*r,2*r)}
-    ctx.restore();
-  }
-  // Gold dividers and casino pegs
-  if(segs.length>1){const pr=Math.max(1.6,Math.min(3.2,(TAU/segs.length)*r*0.14)),lw=segs.length>60?1:1.6;
-    for(const sg of segs){ctx.beginPath();ctx.moveTo(Math.cos(sg.a0)*r*0.28,Math.sin(sg.a0)*r*0.28);ctx.lineTo(Math.cos(sg.a0)*r,Math.sin(sg.a0)*r);ctx.lineWidth=lw;ctx.strokeStyle="#f2c35a";ctx.stroke();
-    ctx.beginPath();ctx.arc(Math.cos(sg.a0)*(r-pr-3),Math.sin(sg.a0)*(r-pr-3),pr,0,TAU);ctx.fillStyle="#fff3c4";ctx.fill();ctx.lineWidth=.8;ctx.strokeStyle="#7a5310";ctx.stroke()}}
-  // First-name labels, kept upright
-  for(const sg of segs){
-    const span=sg.a1-sg.a0;
-    // Names point out from the center and turn with the wheel (no flipping).
-    const mid=segs.length===1?-Math.PI/2-wheelR:(sg.a0+sg.a1)/2;
-    let fs=Math.min(20,size/18,segs.length===1?20:span*r*0.62);if(fs<6.5)continue;
-    const font=f=>`800 ${f}px "Big Shoulders Display", Impact, sans-serif`;
-    let label=sg.label.toUpperCase();const maxW=r*0.66-16;ctx.font=font(fs);
-    // Shrink long names to fit between the hub and the rim before shortening them.
-    while(ctx.measureText(label).width>maxW&&fs>7){fs-=0.5;ctx.font=font(fs)}
-    ctx.save();ctx.rotate(mid);
-    ctx.textAlign="right";ctx.textBaseline="middle";
-    while(ctx.measureText(label).width>maxW&&label.length>3)label=label.slice(0,-2)+"…";
-    if(sg.color[1]==="#fff"&&fs>9){ctx.shadowColor="rgba(0,0,0,.45)";ctx.shadowBlur=3;ctx.shadowOffsetY=1}
-    ctx.fillStyle=sg.color[1];ctx.fillText(label,r-12-(segs.length>1?Math.max(1.6,Math.min(3.2,span*r*0.14))*2:0),0);ctx.restore();
-  }
+  ctx.drawImage(face.c,-face.R,-face.R,2*face.R,2*face.R);
+  const hl=highlight!=null&&segs.find(x=>x.ticket===highlight);
+  if(hl){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,hl.a0,hl.a1);ctx.closePath();
+    ctx.fillStyle=`rgba(255,240,180,${0.22+0.2*Math.sin(now/180)})`;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#ffe27a";ctx.stroke()}
   ctx.restore();
-  if(!segs.length){ctx.fillStyle="#7d1a2c";ctx.font="600 14px Figtree, system-ui, sans-serif";ctx.textAlign="center";ctx.fillText("No tickets yet",cx,cy+size*0.22)}
+  ctx.lineWidth=3;ctx.strokeStyle="#f2c35a";ctx.beginPath();ctx.arc(cx,cy,r+1,0,TAU);ctx.stroke();
+  if(!segs.length){ctx.fillStyle="#8e1b30";ctx.font="600 14px Figtree, system-ui, sans-serif";ctx.textAlign="center";ctx.fillText("No tickets yet",cx,cy+size*0.22)}
 
   // Pointer: a jeweled gold flapper that kicks back over each peg
   ctx.save();ctx.translate(cx,cy-r-ring*0.95);ctx.rotate(-flap*0.55);
@@ -736,6 +766,8 @@ $("keyBtn").onclick=async()=>{
 drawLights();updateSoundBtn();
 $("soundBtn").onclick=()=>{soundOn=!soundOn;try{localStorage.setItem("raffleSound",soundOn?"on":"off")}catch(e){}updateSoundBtn()};
 requestAnimationFrame(frame);
+// Redraw the wheel face once the display font has loaded
+try{document.fonts&&document.fonts.ready.then(()=>{faceKey=""})}catch(e){}
 if(API_URL.startsWith("PASTE")){$("list").innerHTML=`<div class="empty">Add your Apps Script web app URL at the top of index.html.</div>`;$("updated").textContent="Not connected"}
 else{
   try{const c=JSON.parse(localStorage.getItem("raffleCache")||"null");
