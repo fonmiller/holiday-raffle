@@ -346,21 +346,30 @@ const BULB_C=["#ff4d4d","#ffd23f","#3ee08a","#ffffff","#5fb8ff"];
 let wheelR=0, frozenSegs=null, highlight=null, anim=null;
 let vel=0, flap=0, lastSeg=-1, lightsPhase=0, celebrateUntil=0, spinMsg="", lastClick=0;
 
-// One slice per person, sized by the tickets they still have on the wheel. Labels use first names.
+// One equal slice per ticket still on the wheel, so the odds are exact.
+// Each person's tickets are scattered around the wheel rather than grouped together.
+// The order is seeded from the ticket numbers, so every screen shows the same wheel.
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function computeSegs(skip){
   const drawn=new Set(draws.map(d=>d.ticket)), won=new Set(draws.map(d=>keyOf(d.name)));
-  const m=new Map();
+  const people=new Map();
   for(const e of entries){const k=keyOf(e.name);if(skip&&won.has(k))continue;
-    let n=0;for(let t=e.from;t<=e.to;t++)if(!drawn.has(t))n++;
-    if(n){const p=m.get(k)||{key:k,name:(e.name||"").trim(),n:0};p.n+=n;m.set(k,p)}}
-  const list=[...m.values()].sort((a,b)=>a.name.localeCompare(b.name));
+    for(let t=e.from;t<=e.to;t++)if(!drawn.has(t)){const p=people.get(k)||{key:k,name:(e.name||"").trim(),tickets:[]};p.tickets.push(t);people.set(k,p)}}
+  const pools=[...people.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  // Labels: first name, plus a last initial when two people share a first name ("Matt O.")
   const first=n=>n.split(/\s+/)[0]||n, count={};
-  list.forEach(p=>{const f=first(p.name).toLowerCase();count[f]=(count[f]||0)+1});
-  const total=list.reduce((s,p)=>s+p.n,0);let a=0;
-  return list.map((p,i)=>{const a0=a;a+=p.n/total*TAU;const parts=p.name.split(/\s+/),f=first(p.name);
-    // Two people with the same first name get a last initial: "Matt O."
-    const label=count[f.toLowerCase()]>1&&parts.length>1?`${f} ${parts[parts.length-1][0].toUpperCase()}.`:f;
-    return {...p,label,a0,a1:a,total,color:SLICE[i%SLICE.length]}});
+  pools.forEach(p=>{const f=first(p.name).toLowerCase();count[f]=(count[f]||0)+1});
+  pools.forEach(p=>{const parts=p.name.split(/\s+/),f=first(p.name);p.label=count[f.toLowerCase()]>1&&parts.length>1?`${f} ${parts[parts.length-1][0].toUpperCase()}.`:f});
+  const all=pools.flatMap(p=>p.tickets),total=all.length;if(!total)return[];
+  const rand=rng(all.slice().sort((a,b)=>a-b).reduce((h,t)=>Math.imul(h^t,2654435761)>>>0,total));
+  pools.forEach(p=>{for(let i=p.tickets.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[p.tickets[i],p.tickets[j]]=[p.tickets[j],p.tickets[i]]}});
+  // Spread: take next from whoever has the most tickets left, never the same person twice in a row when avoidable.
+  const order=[];let prev=null;
+  for(let n=0;n<total;n++){
+    const live=pools.filter(p=>p.tickets.length).map(p=>({p,r:rand()})).sort((a,b)=>b.p.tickets.length-a.p.tickets.length||a.r-b.r).map(x=>x.p);
+    const pick=live.find(p=>p.key!==prev)||live[0];order.push({pool:pick,ticket:pick.tickets.pop()});prev=pick.key}
+  const span=TAU/total;
+  return order.map((o,i)=>({key:o.pool.key,name:o.pool.name,label:o.pool.label,ticket:o.ticket,n:1,a0:i*span,a1:(i+1)*span,total,color:SLICE[i%SLICE.length]}));
 }
 const segAt=(segs,R)=>{const t=((-Math.PI/2-R)%TAU+TAU)%TAU;return segs.findIndex(x=>t>=x.a0&&t<x.a1)};
 
@@ -393,25 +402,28 @@ function drawWheel(now){
     const g=ctx.createRadialGradient(0,0,r*0.2,0,0,r);g.addColorStop(0,sg.color[0]);g.addColorStop(1,shade(sg.color[0],-0.22));
     ctx.fillStyle=g;ctx.fill();ctx.clip();
     if(sg.color[2]){ctx.strokeStyle="rgba(192,35,63,.22)";ctx.lineWidth=r*0.07;for(let k=-r*2;k<r*2;k+=r*0.2){ctx.beginPath();ctx.moveTo(k,-r);ctx.lineTo(k+r,r);ctx.stroke()}}
-    if(highlight===sg.key){ctx.fillStyle=`rgba(255,240,180,${0.18+0.17*Math.sin(now/180)})`;ctx.fillRect(-r,-r,2*r,2*r)}
+    if(highlight===sg.ticket){ctx.fillStyle=`rgba(255,240,180,${0.18+0.17*Math.sin(now/180)})`;ctx.fillRect(-r,-r,2*r,2*r)}
     ctx.restore();
   }
   // Gold dividers and casino pegs
-  if(segs.length>1)for(const sg of segs){ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(sg.a0)*r,Math.sin(sg.a0)*r);ctx.lineWidth=2;ctx.strokeStyle="#f2c35a";ctx.stroke();
-    ctx.beginPath();ctx.arc(Math.cos(sg.a0)*(r-6),Math.sin(sg.a0)*(r-6),3.2,0,TAU);ctx.fillStyle="#fff3c4";ctx.fill();ctx.lineWidth=1;ctx.strokeStyle="#7a5310";ctx.stroke()}
+  if(segs.length>1){const pr=Math.max(1.6,Math.min(3.2,(TAU/segs.length)*r*0.14)),lw=segs.length>60?1:1.6;
+    for(const sg of segs){ctx.beginPath();ctx.moveTo(Math.cos(sg.a0)*r*0.28,Math.sin(sg.a0)*r*0.28);ctx.lineTo(Math.cos(sg.a0)*r,Math.sin(sg.a0)*r);ctx.lineWidth=lw;ctx.strokeStyle="#f2c35a";ctx.stroke();
+    ctx.beginPath();ctx.arc(Math.cos(sg.a0)*(r-pr-3),Math.sin(sg.a0)*(r-pr-3),pr,0,TAU);ctx.fillStyle="#fff3c4";ctx.fill();ctx.lineWidth=.8;ctx.strokeStyle="#7a5310";ctx.stroke()}}
   // First-name labels, kept upright
   for(const sg of segs){
-    const span=sg.a1-sg.a0;if(!(span>0.16||segs.length===1))continue;
-    const mid=segs.length===1?-Math.PI/2-wheelR:(sg.a0+sg.a1)/2,flip=Math.cos(mid+wheelR)<0;
-    ctx.save();ctx.rotate(flip?mid+Math.PI:mid);
-    // Shrink long names to fit between the hub and the rim before shortening them.
-    let fs=Math.max(11,Math.min(22,size/17,span*r*0.55));const font=f=>`800 ${f}px "Big Shoulders Display", Impact, sans-serif`;
+    const span=sg.a1-sg.a0;
+    // Names point out from the center and turn with the wheel (no flipping).
+    const mid=segs.length===1?-Math.PI/2-wheelR:(sg.a0+sg.a1)/2;
+    let fs=Math.min(20,size/18,segs.length===1?20:span*r*0.62);if(fs<6.5)continue;
+    const font=f=>`800 ${f}px "Big Shoulders Display", Impact, sans-serif`;
     let label=sg.label.toUpperCase();const maxW=r*0.66-16;ctx.font=font(fs);
-    while(ctx.measureText(label).width>maxW&&fs>11){fs-=1;ctx.font=font(fs)}
-    ctx.textAlign=flip?"left":"right";ctx.textBaseline="middle";
+    // Shrink long names to fit between the hub and the rim before shortening them.
+    while(ctx.measureText(label).width>maxW&&fs>7){fs-=0.5;ctx.font=font(fs)}
+    ctx.save();ctx.rotate(mid);
+    ctx.textAlign="right";ctx.textBaseline="middle";
     while(ctx.measureText(label).width>maxW&&label.length>3)label=label.slice(0,-2)+"…";
-    if(sg.color[1]==="#fff"){ctx.shadowColor="rgba(0,0,0,.45)";ctx.shadowBlur=3;ctx.shadowOffsetY=1}
-    ctx.fillStyle=sg.color[1];ctx.fillText(label,flip?-(r-16):r-16,0);ctx.restore();
+    if(sg.color[1]==="#fff"&&fs>9){ctx.shadowColor="rgba(0,0,0,.45)";ctx.shadowBlur=3;ctx.shadowOffsetY=1}
+    ctx.fillStyle=sg.color[1];ctx.fillText(label,r-12-(segs.length>1?Math.max(1.6,Math.min(3.2,span*r*0.14))*2:0),0);ctx.restore();
   }
   ctx.restore();
   if(!segs.length){ctx.fillStyle="#7d1a2c";ctx.font="600 14px Figtree, system-ui, sans-serif";ctx.textAlign="center";ctx.fillText("No tickets yet",cx,cy+size*0.22)}
@@ -467,16 +479,16 @@ function updateSoundBtn(){$("soundBtn").textContent=soundOn?"Sound on":"Sound of
 /* Motion */
 function startSpin(segs){frozenSegs=segs;highlight=null;spinMsg="Spinning…";$("winner").className="winner";anim={mode:"free",v:10}}
 function landOn(d,done){
-  const segs=frozenSegs||computeSegs(false),sg=segs.find(x=>x.key===keyOf(d.name));
-  const finish=()=>{anim=null;vel=0;highlight=sg?sg.key:null;spinMsg="";celebrateUntil=performance.now()+3200;
+  const segs=frozenSegs||computeSegs(false),sg=segs.find(x=>x.ticket===d.ticket)||segs.find(x=>x.key===keyOf(d.name));
+  const finish=()=>{anim=null;vel=0;highlight=sg?sg.ticket:null;spinMsg="";celebrateUntil=performance.now()+3200;
     if(!reduceMotion())burst();fanfare();done&&done();
     const w=$("winner");w.className="winner";void w.offsetWidth;w.className="winner pop"};
   if(!sg){finish();return}
-  const span=sg.a1-sg.a0,nearMiss=span>0.12&&Math.random()<0.55;
+  const span=sg.a1-sg.a0,nearMiss=segs.length>1&&Math.random()<0.55;
   // The pointer leaves a slice through its a0 edge. A near miss stops just inside that edge,
-  // creeps past it into the next slice, then rocks back.
-  const pos=nearMiss?sg.a0+span*(0.04+Math.random()*0.08):sg.a0+span*(0.25+Math.random()*0.5);
-  const over=nearMiss?(pos-sg.a0)+0.035+Math.random()*0.04:0.02+Math.random()*0.03;
+  // creeps partway into the next slice, then rocks back.
+  const pos=nearMiss?sg.a0+span*(0.1+Math.random()*0.15):sg.a0+span*(0.3+Math.random()*0.4);
+  const over=nearMiss?(pos-sg.a0)+span*(0.3+Math.random()*0.3):span*(0.1+Math.random()*0.1);
   const target=((-Math.PI/2-pos)%TAU+TAU)%TAU;
   if(reduceMotion()){wheelR=target;finish();return}
   const v=anim?anim.v:10,D=9000;
