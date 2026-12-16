@@ -484,28 +484,27 @@ function landOn(d,done){
     if(!reduceMotion())burst();fanfare();done&&done();
     const w=$("winner");w.className="winner";void w.offsetWidth;w.className="winner pop"};
   if(!sg){finish();return}
-  const span=sg.a1-sg.a0,nearMiss=segs.length>1&&Math.random()<0.55;
-  // The pointer leaves a slice through its a0 edge. A near miss stops just inside that edge,
-  // creeps partway into the next slice, then rocks back.
-  const pos=nearMiss?sg.a0+span*(0.1+Math.random()*0.15):sg.a0+span*(0.3+Math.random()*0.4);
-  const over=nearMiss?(pos-sg.a0)+span*(0.3+Math.random()*0.3):span*(0.1+Math.random()*0.1);
+  // The wheel only ever moves forward. The pointer enters a slice at its a1 edge and leaves at a0.
+  // For suspense it often stops right at an edge: barely tipping in, or a hair before tipping out.
+  const span=sg.a1-sg.a0,roll=Math.random(),edge=span*(0.04+Math.random()*0.1);
+  const pos=segs.length<2?sg.a0+span/2:roll<0.35?sg.a1-edge:roll<0.7?sg.a0+edge:sg.a0+span*(0.3+Math.random()*0.4);
   const target=((-Math.PI/2-pos)%TAU+TAU)%TAU;
   if(reduceMotion()){wheelR=target;finish();return}
-  const v=anim?anim.v:10,D=9000;
-  let dist=Math.max(v*D/1000/5,3*TAU);
+  const v=anim?anim.v:10,D=11500;
+  let dist=Math.max(v*D/1000/5,3.5*TAU);
   dist+=((target-(wheelR+dist))%TAU+TAU)%TAU;
-  anim={mode:"land",R0:wheelR,dist,over,D,t0:performance.now(),finish};
+  anim={mode:"land",R0:wheelR,dist,D,t0:performance.now(),finish};
 }
 let lastFrame=0;
 function frame(now){
   const dt=Math.min(0.05,(now-(lastFrame||now))/1000);lastFrame=now;const prevR=wheelR;
   if(anim){
     if(anim.mode==="free")wheelR+=anim.v*dt;
-    else if(anim.mode==="land"){const p=Math.min(1,(now-anim.t0)/anim.D),e=1-Math.pow(1-p,5);wheelR=anim.R0+(anim.dist+anim.over)*e;
-      const left=(anim.dist+anim.over)*(1-e);
-      spinMsg=left<0.9?"Here it comes…":left<5?"Slowing down…":"Spinning…";
-      if(p>=1){anim={mode:"settle",from:wheelR,to:anim.R0+anim.dist,t0:now,D:950,finish:anim.finish};spinMsg="…"}}
-    else{const p=Math.min(1,(now-anim.t0)/anim.D),e=.5-.5*Math.cos(Math.PI*p);wheelR=anim.from+(anim.to-anim.from)*e;
+    else{
+      // Long ease-out: fast at first, then a slow crawl over the last few slices. Never reverses.
+      const p=Math.min(1,(now-anim.t0)/anim.D),e=1-Math.pow(1-p,5);wheelR=anim.R0+anim.dist*e;
+      const left=anim.dist*(1-e);
+      spinMsg=left<0.12?"…":left<0.9?"Here it comes…":left<5?"Slowing down…":"Spinning…";
       if(p>=1){wheelR=((wheelR%TAU)+TAU)%TAU;const f=anim.finish;f()}}
   }else if(!highlight&&!reduceMotion()&&loaded)wheelR+=0.1*dt; // gentle idle turn
   vel=dt?Math.abs(wheelR-prevR)/dt:0;
