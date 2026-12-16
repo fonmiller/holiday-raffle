@@ -18,16 +18,25 @@
   --display:"Big Shoulders Display",Impact,"Arial Narrow",sans-serif;
   --body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --wire:#29473a; --rim:#c9952b;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0f1613; --paper:#17211d; --ink:#e7eee9; --muted:#97a69e; --line:#2a3832;
   --spruce:#2e6b54; --spruce-ink:#f1f7f3; --berry:#ec6b80; --berry-soft:#3a1d24;
-  --gold:#e0b456; --gold-soft:#332a16; --ok:#6cc290; --ok-soft:#18301f; color-scheme:dark}}
+  --gold:#e0b456; --gold-soft:#332a16; --ok:#6cc290; --ok-soft:#18301f; --wire:#4e7262; color-scheme:dark}}
 *{box-sizing:border-box}
 html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45;
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+  padding-left:max(16px,calc(env(safe-area-inset-left,0px) + 30px));padding-right:max(16px,calc(env(safe-area-inset-right,0px) + 30px));padding-block:40px 56px}
+
+/* String of lights around the screen edge */
+#lights{position:fixed;top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px);pointer-events:none;z-index:5}
+#lights svg{display:block;width:100%;height:100%;overflow:visible}
+#lights .wire{fill:none;stroke:var(--wire);stroke-width:1.6}
+#lights .sock{fill:var(--wire)}
+#lights .bulb{animation:twinkle 2.4s ease-in-out infinite;filter:drop-shadow(0 0 4px currentColor)}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.35}}
 [hidden]{display:none!important}
 .wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
 h1,h2{font-family:var(--display);font-weight:800;letter-spacing:.01em;margin:0;text-wrap:balance;text-transform:uppercase}
@@ -52,6 +61,7 @@ button{font:inherit;cursor:pointer}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:14px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 input[type=text],input[type=password]{flex:1 1 180px;min-width:0;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+.card>input{flex:none}
 .stepper{display:flex;align-items:center;border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .stepper button{width:40px;height:44px;border:0;background:var(--bg);color:var(--ink);font-size:20px}
 .stepper output{min-width:44px;text-align:center;font-family:var(--mono);font-weight:700}
@@ -89,23 +99,41 @@ input[type=text],input[type=password]{flex:1 1 180px;min-width:0;font:inherit;pa
 .bar i{display:block;height:100%;background:var(--spruce)}
 .empty{padding:22px 4px;text-align:center;color:var(--muted)}
 
-.drawbox{text-align:center;gap:10px}
-.drum{font-family:var(--display);font-weight:800;font-size:64px;line-height:1;color:var(--berry)}
-.winner{font-size:20px;font-weight:700}
+.drawbox{text-align:center;gap:12px}
+.wheel-wrap{position:relative;width:min(100%,360px);aspect-ratio:1;margin:4px auto 0}
+.wheel-wrap canvas{display:block;width:100%;height:100%}
+.pointer{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:26px solid var(--ink);filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+.hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:27%;aspect-ratio:1;border-radius:50%;background:var(--paper);border:4px solid var(--rim);display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:clamp(18px,6vw,28px);line-height:1;color:var(--berry);box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.hub small{display:block;font-family:var(--body);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.winner{font-size:20px;font-weight:700;min-height:1.4em}
+.results{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;text-align:left}
+.results li{display:grid;grid-template-columns:3.2em 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.results li:first-child{border-top:0}
+.results .place{font-family:var(--display);font-weight:800;font-size:20px;color:var(--gold)}
+.results strong{min-width:0;overflow-wrap:anywhere}
+.toggle{display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px;color:var(--muted)}
+.toggle input{width:18px;height:18px;accent-color:var(--berry)}
 .warn{background:var(--berry-soft);color:var(--berry);border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;text-align:left}
 .confirm{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .game-row{display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.game-row .gws{grid-column:2/-1;display:flex;flex-direction:column;gap:4px}
+.gw{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:14px}
+.gw span{min-width:0;overflow-wrap:anywhere}
+.gw .meta{white-space:nowrap}
 .game-row:first-child{border-top:0}
 .game-row .gnum{font-family:var(--display);font-weight:800;font-size:20px;width:2.2em;color:var(--gold)}
 .game-row.locked{opacity:.55}
 .game-row .award{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
 .game-row .award select{flex:1 1 160px;min-width:0;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
-.game-row .award button{width:auto;flex:0 0 auto}
+.game-row .award button.primary{width:auto;flex:0 0 auto}
+.game-row .award .stepper button{width:36px;height:42px}
+.game-row .award .stepper output{min-width:34px}
 footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
+<div id="lights" aria-hidden="true"></div>
 <div class="wrap">
   <section class="stub" aria-label="Pot summary">
     <h1>Holiday Pot Raffle · $10 a ticket</h1>
@@ -155,7 +183,7 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-s
       <h2 id="gamesH">Minigames</h2>
       <span class="label" id="gamesCount">0 of 5 played</span>
     </div>
-    <p class="hint">Award one game at a time. The winner gets 5 free tickets, the same odds as 5 bought tickets. Free tickets add nothing to the pot.</p>
+    <p class="hint">Award each game as you play it. Add as many winners as you like, and choose how many free tickets each one gets. One free ticket has the same odds as one $10 ticket, and free tickets add nothing to the pot.</p>
     <div class="list" id="games"></div>
     <p class="toast" id="gameToast" role="status"></p>
   </section>
@@ -176,11 +204,17 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-s
 
   <section class="card drawbox" aria-labelledby="drawH">
     <h2 id="drawH">The draw</h2>
-    <div class="drum num" id="drum">—</div>
-    <div class="winner" id="winner"></div>
+    <div class="wheel-wrap">
+      <canvas id="wheel" role="img" aria-label="Prize wheel, one slice per person, sized by their tickets"></canvas>
+      <div class="pointer" aria-hidden="true"></div>
+      <div class="hub num" id="hub" aria-live="polite">—</div>
+    </div>
+    <div class="winner" id="winner" aria-live="polite"></div>
+    <ol class="results" id="results" aria-label="Winners"></ol>
     <div class="warn host-only" id="owedWarn" hidden></div>
+    <label class="toggle host-only" hidden id="skipWrap"><input type="checkbox" id="skipWinners"> Skip people who already won a place</label>
     <div class="confirm host-only" id="drawCtl" hidden></div>
-    <p class="hint" id="drawHint">Every ticket number goes in the drum. Your odds are your tickets ÷ total tickets.</p>
+    <p class="hint" id="drawHint">Every ticket is on the wheel. More tickets means a bigger slice.</p>
   </section>
 
   <section class="card" id="keyCard" hidden aria-labelledby="keyH">
@@ -200,8 +234,10 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-s
 
 <script>
 const $=id=>document.getElementById(id);
-const PRICE=10, MINIGAMES=5, GAME_TICKETS=5;
-let gameArmed=null, entries=[], draw=null, qty=1, kind="Venmo", tab="log", pendingDelete=null, drawArmed=false, rolling=false, busy=false, lastLoad=0;
+const PRICE=10, MINIGAMES=5, GAME_TICKETS=5, TAU=Math.PI*2;
+let entries=[], draws=[], qty=1, kind="Venmo", tab="log", pendingDelete=null, drawArmed=null, busy=false, lastLoad=0;
+let gameArmed=null, openGame=null, gameQty=GAME_TICKETS, skipWinners=false;
+let spinning=false, revealCount=0;
 let hostKey=null;
 try{hostKey=localStorage.getItem("raffleHostKey")}catch(e){}
 
@@ -209,7 +245,36 @@ const money=n=>"$"+n.toLocaleString("en-US");
 const fmtTime=iso=>{const d=new Date(iso);return isNaN(d)?"":d.toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const range=e=>e.from===e.to?`#${e.from}`:`#${e.from}–${e.to}`;
+const ord=n=>n+(["th","st","nd","rd"][(n%100-20)%10]||["th","st","nd","rd"][n%100]||"th");
+const keyOf=n=>String(n||"").trim().toLowerCase();
 const isHost=()=>!!hostKey;
+const closed=()=>draws.length>0;
+const reduceMotion=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- Christmas lights ---------- */
+const BULBS=["#ff3b3b","#ffd23f","#33d17a","#3fa9ff","#ff7ad9","#ffffff"];
+function drawLights(){
+  const box=$("lights"),W=box.clientWidth,H=box.clientHeight;if(!W||!H)return;
+  const gap=W<500?40:52,sag=9;let svg=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`,k=0;
+  const sides=[["top",W,0],["right",H,90],["bottom",W,180],["left",H,-90]];
+  for(const [side,len,rot] of sides){
+    const map=(t,d)=>side==="top"?[t,d]:side==="bottom"?[len-t,H-d]:side==="left"?[d,len-t]:[W-d,t];
+    const n=Math.max(2,Math.round((len-24)/gap)),step=(len-24)/n;
+    let path="";
+    for(let i=0;i<=n;i++){
+      const t=12+i*step,[x,y]=map(t,3);
+      if(i===0)path+=`M${x} ${y}`;
+      else{const [cx,cy]=map(t-step/2,3+sag*2);path+=` Q${cx} ${cy} ${x} ${y}`}
+    }
+    svg+=`<path class="wire" d="${path}"/>`;
+    for(let i=0;i<n;i++){
+      const [x,y]=map(12+(i+.5)*step,3+sag),c=BULBS[k%BULBS.length],delay=((k*7)%11)/11*2.4;k++;
+      svg+=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot})"><rect class="sock" x="-2.6" y="-1" width="5.2" height="5" rx="1"/><ellipse class="bulb" cx="0" cy="10" rx="4.6" ry="7" fill="${c}" style="color:${c};animation-delay:-${delay.toFixed(2)}s"/></g>`;
+    }
+  }
+  box.innerHTML=svg+"</svg>";
+}
+addEventListener("resize",()=>{clearTimeout(drawLights.t);drawLights.t=setTimeout(()=>{drawLights();drawWheel()},150)});
 
 /* ---------- API ---------- */
 async function getData(sync){
@@ -220,12 +285,21 @@ async function post(action,payload={}){
   const r=await fetch(API_URL,{method:"POST",body:JSON.stringify({action,key:hostKey,...payload})});
   return r.json();
 }
+const drawsOf=res=>res.draws||(res.draw?[res.draw]:[]);
 let loaded=false, lastSync=0;
 function apply(res){
-  if(res&&res.ok){entries=res.entries||[];draw=res.draw||null;lastLoad=Date.now();loaded=true;
-    try{localStorage.setItem("raffleCache",JSON.stringify({entries,draw,at:lastLoad}))}catch(e){}
-    $("updated").textContent="Updated "+new Date().toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
-    render()}
+  if(!(res&&res.ok))return;
+  const next=drawsOf(res);
+  // A draw made on another screen: spin the wheel here too.
+  const oneNew=loaded&&!spinning&&next.length===draws.length+1&&draws.every((d,i)=>next[i]&&next[i].ticket===d.ticket);
+  const segsBefore=oneNew?computeSegs(false):null;
+  if(next.length<draws.length||!draws.every((d,i)=>!next[i]||next[i].ticket===d.ticket)){frozenSegs=null;highlight=null}
+  entries=res.entries||[];draws=next;lastLoad=Date.now();loaded=true;
+  if(!spinning)revealCount=draws.length;
+  try{localStorage.setItem("raffleCache",JSON.stringify({entries,draws,at:lastLoad}))}catch(e){}
+  $("updated").textContent="Updated "+new Date().toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+  if(oneNew){spinning=true;revealCount=draws.length-1;startSpin(segsBefore);landOn(draws[draws.length-1],()=>{spinning=false;revealCount=draws.length;render()})}
+  render();
 }
 // Guests read the public feed (names and ticket numbers only).
 // Host mode reads the full ledger with the host key, so payment details never go out publicly.
@@ -236,26 +310,99 @@ async function readLedger(){
   return res;
 }
 async function refresh(){
-  if(busy||rolling)return;
+  if(busy||spinning)return;
   try{apply(await readLedger())}
   catch(e){$("updated").textContent="Can't reach the ledger right now. Retrying…"}
   // Check Venmo in the background, at most every 20 seconds, without slowing the page.
-  if(Date.now()-lastSync>20000){lastSync=Date.now();
-    getData(true).then(r=>{if(busy||rolling)return;
+  if(!closed()&&Date.now()-lastSync>20000){lastSync=Date.now();
+    getData(true).then(r=>{if(busy||spinning)return;
       if(isHost())readLedger().then(apply).catch(()=>{});else apply(r)}).catch(()=>{})}
 }
 
-/* ---------- Render ---------- */
+/* ---------- Totals ---------- */
 function totals(){
   let t=0,paid=0,game=0,owed=0;const people=new Map();
   for(const e of entries){const n=e.qty||0;t+=n;
     if(e.kind==="Game")game+=n*PRICE;else if(e.paid)paid+=n*PRICE;else owed+=n*PRICE;
-    const key=(e.name||"").trim().toLowerCase();
+    const key=keyOf(e.name);
     const p=people.get(key)||{name:(e.name||"").trim(),n:0,owed:0,game:0};
     p.n+=n;if(e.kind!=="Game"&&!e.paid)p.owed+=n*PRICE;if(e.kind==="Game")p.game+=n;people.set(key,p)}
   return {t,paid,game,owed,people:[...people.values()].sort((a,b)=>b.n-a.n)};
 }
 
+/* ---------- Prize wheel ---------- */
+const SLICE=[["#b3263e","#fff"],["#1f4d3c","#fff"],["#c9952b","#18241f"],["#f3ead8","#18241f"],["#7d1a2c","#fff"],["#2f6b52","#fff"]];
+let wheelR=0, frozenSegs=null, highlight=null, anim=null;
+// One slice per person, sized by the tickets they still have on the wheel.
+function computeSegs(skip){
+  const drawn=new Set(draws.map(d=>d.ticket)), won=new Set(draws.map(d=>keyOf(d.name)));
+  const m=new Map();
+  for(const e of entries){const k=keyOf(e.name);if(skip&&won.has(k))continue;
+    let n=0;for(let t=e.from;t<=e.to;t++)if(!drawn.has(t))n++;
+    if(n){const p=m.get(k)||{key:k,name:(e.name||"").trim(),n:0};p.n+=n;m.set(k,p)}}
+  const list=[...m.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  const total=list.reduce((s,p)=>s+p.n,0);let a=0;
+  return list.map((p,i)=>{const a0=a;a+=p.n/total*TAU;return {...p,a0,a1:a,total,color:SLICE[i%SLICE.length]}});
+}
+function drawWheel(){
+  const c=$("wheel"),size=c.clientWidth;if(!size)return;
+  const dpr=Math.min(devicePixelRatio||1,3),px=Math.round(size*dpr);
+  if(c.width!==px){c.width=px;c.height=px}
+  const ctx=c.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,size,size);
+  const cs=getComputedStyle(document.documentElement),paper=cs.getPropertyValue("--paper").trim(),line=cs.getPropertyValue("--line").trim(),muted=cs.getPropertyValue("--muted").trim(),rim=cs.getPropertyValue("--rim").trim();
+  const cx=size/2,cy=size/2,r=size/2-10;
+  const segs=frozenSegs||computeSegs(isHost()&&skipWinners);
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(wheelR);
+  if(!segs.length){ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fillStyle=line;ctx.fill()}
+  for(const sg of segs){
+    ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,sg.a0,sg.a1);ctx.closePath();
+    ctx.fillStyle=sg.color[0];ctx.fill();
+    if(segs.length>1){ctx.strokeStyle=paper;ctx.lineWidth=2;ctx.stroke()}
+    if(highlight&&highlight===sg.key){ctx.save();ctx.clip();ctx.fillStyle="rgba(255,255,255,.28)";ctx.fill();ctx.restore();
+      ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,sg.a0,sg.a1);ctx.closePath();ctx.lineWidth=4;ctx.strokeStyle="#ffd23f";ctx.stroke()}
+    const span=sg.a1-sg.a0;
+    if(span>0.13||segs.length===1){
+      const mid=segs.length===1?-Math.PI/2-wheelR:(sg.a0+sg.a1)/2;
+      // Keep names upright: labels on the left half of the screen are turned around.
+      const flip=Math.cos(mid+wheelR)<0;
+      ctx.save();ctx.rotate(flip?mid+Math.PI:mid);
+      const fs=Math.max(10,Math.min(15,size/26));ctx.font=`600 ${fs}px Figtree, system-ui, sans-serif`;
+      ctx.fillStyle=sg.color[1];ctx.textAlign=flip?"left":"right";ctx.textBaseline="middle";
+      let label=sg.name;const maxW=r*0.62;
+      while(ctx.measureText(label).width>maxW&&label.length>3)label=label.slice(0,-2)+"…";
+      ctx.fillText(label,flip?-(r-12):r-12,0);ctx.restore();
+    }
+  }
+  ctx.restore();
+  // Rim with little lights
+  ctx.beginPath();ctx.arc(cx,cy,r+3,0,TAU);ctx.lineWidth=8;ctx.strokeStyle=rim;ctx.stroke();
+  const dots=24;for(let i=0;i<dots;i++){const a=i/dots*TAU;ctx.beginPath();ctx.arc(cx+Math.cos(a)*(r+3),cy+Math.sin(a)*(r+3),2.4,0,TAU);
+    ctx.fillStyle=(i+Math.floor((anim?performance.now():0)/220))%2?"#fff6d6":"#ffd23f";ctx.fill()}
+  if(!segs.length){ctx.fillStyle=muted;ctx.font="600 14px Figtree, system-ui, sans-serif";ctx.textAlign="center";ctx.fillText("No tickets yet",cx,cy+size*0.22)}
+}
+function startSpin(segs){frozenSegs=segs;highlight=null;anim={mode:"free",v:9,last:performance.now()};requestAnimationFrame(tick)}
+function landOn(d,done){
+  const segs=frozenSegs||computeSegs(false),sg=segs.find(x=>x.key===keyOf(d.name));
+  const finish=()=>{anim=null;highlight=sg?sg.key:null;drawWheel();done&&done()};
+  if(!sg){finish();return}
+  const pos=sg.a0+(sg.a1-sg.a0)*(0.2+0.6*Math.random());
+  const target=((-Math.PI/2-pos)%TAU+TAU)%TAU;
+  if(reduceMotion()){wheelR=target;finish();return}
+  const v=anim?anim.v:9,D=5200;
+  let dist=Math.max(v*D/1000/3,3*TAU);
+  dist+=((target-(wheelR+dist))%TAU+TAU)%TAU;
+  anim={mode:"land",R0:wheelR,dist,D,t0:performance.now(),finish};
+  requestAnimationFrame(tick);
+}
+function tick(now){
+  if(!anim)return;
+  if(anim.mode==="free"){const dt=(now-anim.last)/1000;anim.last=now;wheelR=(wheelR+anim.v*dt)%TAU}
+  else{const p=Math.min(1,(now-anim.t0)/anim.D),e=1-Math.pow(1-p,3);wheelR=anim.R0+anim.dist*e;
+    if(p>=1){wheelR%=TAU;const f=anim.finish;f();return}}
+  drawWheel();requestAnimationFrame(tick);
+}
+
+/* ---------- Render ---------- */
 function render(){
   const T=totals(), host=isHost();
   document.querySelectorAll(".host-only").forEach(el=>el.hidden=!host);
@@ -281,47 +428,78 @@ function render(){
       return `<div class="entry"><div class="who"><strong>${esc(p.name)}</strong><span class="meta">${sub}</span></div><span class="odds">${pct.toFixed(1)}%</span><span class="amt num">${p.n} tix</span><div class="bar"><i style="width:${pct}%"></i></div></div>`}).join("")+`</div>`;
   }
 
-  if(!rolling){
-    if(draw){$("drum").textContent="#"+draw.ticket;$("winner").textContent=`${draw.name} wins ${money(draw.pot)}!`}
-    else{$("drum").textContent="—";$("winner").textContent=T.t?`${T.t} tickets in the drum`:""}
-  }
-  $("drawHint").hidden=!!draw;
+  renderDraw(T,host);
   if(host){
     if(!document.activeElement||document.activeElement.id!=="gameName")renderGames();
-    $("owedWarn").hidden=!(T.owed>0&&!draw);
-    $("owedWarn").textContent=`${money(T.owed)} is still unpaid. Collect it or remove those tickets before drawing.`;
-    const ctl=$("drawCtl");
-    if(rolling)ctl.innerHTML="";
-    else if(draw)ctl.innerHTML=drawArmed?`<button class="ghost" id="undoYes">Yes, clear the result</button><button class="ghost" id="undoNo">Cancel</button>`:`<button class="ghost" id="undo">Clear result and redraw</button>`;
-    else ctl.innerHTML=!T.t?"":drawArmed?`<button class="primary" id="drawYes" style="width:auto">Draw now · closes sales</button><button class="ghost" id="drawNo">Not yet</button>`:`<button class="primary" id="drawBtn" style="width:auto">Draw the winner</button>`;
-    $("addBtn").disabled=busy||!$("nameIn").value.trim()||!!draw;
-    $("addBtn").textContent=draw?"Sales closed · winner drawn":(kind==="Game"?`Add ${qty} free game ticket${qty>1?"s":""}`:`Add ${qty} ticket${qty>1?"s":""} · ${money(qty*PRICE)}`);
+    $("addBtn").disabled=busy||!$("nameIn").value.trim()||closed();
+    $("addBtn").textContent=closed()?"Sales closed · the draw has started":`Add ${qty} ticket${qty>1?"s":""} · ${money(qty*PRICE)}`;
   }
 }
 
+function renderDraw(T,host){
+  const shown=draws.slice(0,revealCount);
+  const last=shown[shown.length-1];
+  const remaining=(frozenSegs&&!spinning?computeSegs(host&&skipWinners):frozenSegs||computeSegs(host&&skipWinners)).reduce((s,x)=>s+x.n,0);
+  if(spinning){$("hub").innerHTML="…";$("winner").textContent=`Spinning for ${ord(shown.length+1)} place…`}
+  else if(last){$("hub").innerHTML=`#${last.ticket}<small>ticket</small>`;$("winner").textContent=`${ord(last.place||shown.length)} place: ${last.name}`}
+  else{$("hub").innerHTML=loaded?`${remaining}<small>tickets</small>`:"…";$("winner").textContent=""}
+  $("results").innerHTML=shown.map((d,i)=>`<li><span class="place">${ord(i+1)}</span><strong>${esc(d.name)}</strong><span class="tix">#${d.ticket}</span></li>`).join("");
+  $("results").hidden=!shown.length;
+  $("drawHint").hidden=!!shown.length;
+  if(!anim)drawWheel();
+  if(!host)return;
+  $("owedWarn").hidden=!(T.owed>0&&!closed());
+  $("owedWarn").textContent=`${money(T.owed)} is still unpaid. Collect it or remove those tickets before the first spin.`;
+  $("skipWrap").hidden=!closed();
+  $("skipWinners").checked=skipWinners;
+  const ctl=$("drawCtl"),nextPlace=ord(draws.length+1);
+  if(spinning||busy){ctl.innerHTML="";return}
+  let h="";
+  if(drawArmed==="draw")h=`<button class="primary" id="drawYes" style="width:auto">Spin for ${nextPlace} place${closed()?"":" · closes sales"}</button><button class="ghost" id="cancelArm">Not yet</button>`;
+  else if(drawArmed==="undo")h=`<button class="ghost" id="undoYes">Yes, undo ${ord(draws.length)} place</button><button class="ghost" id="cancelArm">Cancel</button>`;
+  else if(drawArmed==="reset")h=`<button class="ghost" id="resetYes">Yes, clear all ${draws.length} result${draws.length>1?"s":""}</button><button class="ghost" id="cancelArm">Cancel</button>`;
+  else{
+    if(remaining)h+=`<button class="primary" id="drawBtn" style="width:auto">Spin for ${nextPlace} place</button>`;
+    else if(T.t)h+=`<span class="hint">${closed()?"No tickets left to draw.":""}</span>`;
+    if(closed())h+=`<button class="ghost" id="undoBtn">Undo last spin</button><button class="ghost" id="resetBtn">Reset all draws</button>`;
+  }
+  ctl.innerHTML=h;
+}
+
+/* ---------- Minigames ---------- */
 const gameNum=note=>{const m=String(note||"").match(/^Minigame (\d+)/);return m?Number(m[1]):0};
 function renderGames(){
-  const won={};for(const e of entries)if(e.kind==="Game"){const g=gameNum(e.note);if(g)won[g]=e}
-  const played=Object.keys(won).length;
+  const byGame={};for(const e of entries)if(e.kind==="Game"){const g=gameNum(e.note);if(g)(byGame[g]=byGame[g]||[]).push(e)}
+  let played=0,current=0;for(let g=1;g<=MINIGAMES;g++){if((byGame[g]||[]).length)played++;else if(!current)current=g}
   $("gamesCount").textContent=`${played} of ${MINIGAMES} played`;
-  let next=0;for(let g=1;g<=MINIGAMES;g++)if(!won[g]){next=g;break}
+  const formGame=closed()?0:(openGame||current);
   const keepVal=$("gameName")?$("gameName").value:"";
   const people=totals().people.map(p=>p.name).filter(Boolean).sort((a,b)=>a.localeCompare(b));
   let html="";
   for(let g=1;g<=MINIGAMES;g++){
-    const e=won[g];
-    if(e){
-      const undo=gameArmed===e.id?`<button class="link danger" data-gundoyes="${esc(e.id)}">Confirm undo</button><button class="link" data-gundono="1">Keep</button>`:`<button class="link" data-gundo="${esc(e.id)}">Undo</button>`;
-      html+=`<div class="game-row"><span class="gnum">G${g}</span><div class="who"><strong>${esc(e.name)}</strong><span class="meta">${GAME_TICKETS} free tickets · ${range(e)}</span></div><span>${undo}</span></div>`;
-    } else if(g===next&&!draw){
-      html+=`<div class="game-row"><span class="gnum">G${g}</span><div class="who"><strong>Up now</strong><span class="meta">Who won game ${g}?</span></div><span></span>
-        <div class="award">${people.length?`<select id="gameName" aria-label="Winner of game ${g}"><option value="">Choose the winner…</option>${people.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select><button class="primary" id="gameBtn" data-game="${g}">Award ${GAME_TICKETS} tickets</button>`:`<span class="hint">Log at least one ticket first. Winners are picked from names on the ledger.</span>`}</div></div>`;
-    } else {
-      html+=`<div class="game-row locked"><span class="gnum">G${g}</span><div class="who"><strong>${draw?"Not played":"Locked"}</strong><span class="meta">${draw?"The draw already happened":"Opens after game "+(g-1)}</span></div><span></span></div>`;
+    const ws=(byGame[g]||[]).sort((a,b)=>a.from-b.from);
+    const unlocked=g===1||(byGame[g-1]||[]).length>0;
+    let title,meta,right="";
+    if(ws.length){title=`${ws.length} winner${ws.length>1?"s":""}`;meta=`${ws.reduce((s,e)=>s+e.qty,0)} free tickets`}
+    else if(unlocked&&!closed()){title="Up now";meta=`Who won game ${g}?`}
+    else{title=closed()?"Not played":"Locked";meta=closed()?"The draw has started":`Opens after game ${g-1}`}
+    if(unlocked&&!closed()&&formGame!==g)right=`<button class="link" data-gopen="${g}">${ws.length?"+ Add winner":"Start game "+g}</button>`;
+    if(formGame===g&&openGame===g)right=`<button class="link" data-gclose="1">Done</button>`;
+    html+=`<div class="game-row${!unlocked&&!ws.length?" locked":""}"><span class="gnum">G${g}</span><div class="who"><strong>${title}</strong><span class="meta">${meta}</span></div><span>${right}</span>`;
+    if(ws.length)html+=`<div class="gws">`+ws.map(e=>{
+      const undo=closed()?"":gameArmed===e.id?` <button class="link danger" data-gundoyes="${esc(e.id)}">Confirm undo</button><button class="link" data-gundono="1">Keep</button>`:` <button class="link" data-gundo="${esc(e.id)}">Undo</button>`;
+      return `<div class="gw"><span><b>${esc(e.name)}</b> · ${e.qty} ticket${e.qty>1?"s":""}</span><span class="meta">${range(e)}${undo}</span></div>`}).join("")+`</div>`;
+    if(formGame===g){
+      const taken=new Set(ws.map(e=>keyOf(e.name)));const opts=people.filter(n=>!taken.has(keyOf(n)));
+      html+=`<div class="award">${!people.length?`<span class="hint">Log at least one ticket first. Winners are picked from names on the ledger.</span>`:!opts.length?`<span class="hint">Everyone on the ledger already won this game.</span>`:
+        `<select id="gameName" aria-label="Winner of game ${g}"><option value="">${ws.length?"Add another winner…":"Choose the winner…"}</option>${opts.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select>
+        <div class="stepper" aria-label="Free tickets for this winner"><button type="button" data-gq="-1" aria-label="One fewer ticket">−</button><output class="num" id="gameQty">${gameQty}</output><button type="button" data-gq="1" aria-label="One more ticket">+</button></div>
+        <button class="primary" id="gameBtn" data-game="${g}">Award ${gameQty} ticket${gameQty>1?"s":""}</button>`}</div>`;
     }
+    html+=`</div>`;
   }
   $("games").innerHTML=html;
-  if($("gameName")){if(people.includes(keepVal))$("gameName").value=keepVal;$("gameBtn").disabled=busy}
+  if($("gameName")){if([...$("gameName").options].some(o=>o.value===keepVal))$("gameName").value=keepVal;$("gameBtn").disabled=busy}
 }
 
 function flash(msg,err){const t=$("toast");t.textContent=msg;t.classList.toggle("err",!!err);clearTimeout(flash.t);flash.t=setTimeout(()=>t.textContent="",5000)}
@@ -332,7 +510,7 @@ async function act(action,payload,okMsg){
   try{const res=await post(action,payload);
     if(res.ok){apply(res);if(okMsg)flash(okMsg(res))}
     else if(res.error==="bad_key"){flash("Host key didn't match. Unlock host mode again.",true);setKey(null)}
-    else if(res.error==="closed")flash("Sales are closed because a winner was drawn.",true);
+    else if(res.error==="closed")flash("Sales are closed because the draw has started.",true);
     else flash("That didn't save. Try again.",true);
     return res;
   }catch(e){flash("Couldn't reach the Google Sheet. Check your connection and try again.",true)}
@@ -366,41 +544,56 @@ $("list").onclick=e=>{
 
 function gameFlash(msg,err){const t=$("gameToast");t.textContent=msg;t.classList.toggle("err",!!err);clearTimeout(gameFlash.t);gameFlash.t=setTimeout(()=>t.textContent="",6000)}
 $("games").onclick=async e=>{
-  const t=e.target,d=t.dataset;
+  const t=e.target.closest("button");if(!t)return;const d=t.dataset;
+  if(d.gq){gameQty=Math.max(1,Math.min(50,gameQty+Number(d.gq)));renderGames();return}
+  if(d.gopen){openGame=Number(d.gopen);gameArmed=null;renderGames();return}
+  if(d.gclose){openGame=null;renderGames();return}
   if(t.id==="gameBtn"){
-    const name=$("gameName").value.trim(),g=Number(d.game);
+    const name=$("gameName").value.trim(),g=Number(d.game),q=gameQty;
     if(!name){gameFlash("Choose the winner from the list first.",true);$("gameName").focus();return}
     busy=true;t.disabled=true;
-    try{const res=await post("awardGame",{name,game:g});
-      if(res.ok){$("gameName").value="";apply(res);gameFlash(`${name} won game ${g}: ${GAME_TICKETS} free tickets added.`)}
+    try{const res=await post("awardGame",{name,game:g,qty:q});
+      if(res.ok){openGame=g;$("gameName").value="";apply(res);gameFlash(`${name} won game ${g}: ${q} free ticket${q>1?"s":""} added.`)}
       else if(res.error==="bad_key"){gameFlash("Host key didn't match. Unlock host mode again.",true);setKey(null)}
       else if(res.error==="not_on_ledger")gameFlash("That name isn't on the ledger. Choose from the list.",true);
-      else if(res.error==="game_done")gameFlash(`Game ${g} already has a winner.`,true);
-      else if(res.error==="closed")gameFlash("The draw already happened.",true);
+      else if(res.error==="already_won_game")gameFlash(`${name} already won game ${g}. Undo it first to change their tickets.`,true);
+      else if(res.error==="out_of_order")gameFlash(`Award game ${g-1} before game ${g}.`,true);
+      else if(res.error==="closed")gameFlash("The draw has started, so games are closed.",true);
       else gameFlash("That didn't save. Try again.",true);
     }catch(err){gameFlash("Couldn't reach the Google Sheet. Try again.",true)}
     finally{busy=false;renderGames();render()}
+    return;
   }
-  else if(d.gundo){gameArmed=d.gundo;renderGames()}
+  if(d.gundo){gameArmed=d.gundo;renderGames()}
   else if(d.gundono){gameArmed=null;renderGames()}
   else if(d.gundoyes){gameArmed=null;await act("remove",{id:d.gundoyes});renderGames()}
 };
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="gameName")$("gameBtn").click()});
 document.addEventListener("focusout",e=>{if(e.target.id==="gameName")setTimeout(()=>{if(document.activeElement?.id!=="gameName"&&document.activeElement?.id!=="gameBtn")renderGames()},200)});
 
+$("skipWinners").onchange=e=>{skipWinners=e.target.checked;frozenSegs=null;highlight=null;render()};
 $("drawCtl").onclick=async e=>{
   const id=e.target.id;
-  if(id==="drawBtn"||id==="undo"){drawArmed=true;render();return}
-  if(id==="drawNo"||id==="undoNo"){drawArmed=false;render();return}
-  if(id==="undoYes"){drawArmed=false;act("undoDraw",{});return}
+  if(id==="drawBtn"){drawArmed="draw";render();return}
+  if(id==="undoBtn"){drawArmed="undo";render();return}
+  if(id==="resetBtn"){drawArmed="reset";render();return}
+  if(id==="cancelArm"){drawArmed=null;render();return}
+  if(id==="undoYes"){drawArmed=null;frozenSegs=null;highlight=null;act("undoDraw",{});return}
+  if(id==="resetYes"){drawArmed=null;frozenSegs=null;highlight=null;wheelR=0;act("resetDraws",{});return}
   if(id==="drawYes"){
-    drawArmed=false;const pool=[];for(const x of entries)for(let n=x.from;n<=x.to;n++)pool.push(n);
-    rolling=true;render();
-    const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const spin=setInterval(()=>{$("drum").textContent="#"+pool[Math.floor(Math.random()*pool.length)]},70);
-    const [res]=await Promise.all([post("draw",{}).catch(()=>null),new Promise(r=>setTimeout(r,reduce?0:2400))]);
-    clearInterval(spin);rolling=false;
-    if(res&&res.ok)apply(res);else{flash("The draw didn't go through. Try again.",true);render()}
+    drawArmed=null;spinning=true;revealCount=draws.length;
+    startSpin(computeSegs(skipWinners));render();
+    let res=null;try{res=await post("draw",{skipWinners})}catch(err){}
+    if(res&&res.ok){
+      const nd=drawsOf(res),d=nd[nd.length-1];
+      entries=res.entries||entries;draws=nd;
+      landOn(d,()=>{spinning=false;revealCount=draws.length;apply(res)});
+    }else{
+      anim=null;spinning=false;frozenSegs=null;
+      flash(res&&res.error==="no_tickets_left"?"No tickets left to draw.":res&&res.error==="bad_key"?"Host key didn't match. Unlock host mode again.":"The spin didn't go through. Try again.",true);
+      if(res&&res.error==="bad_key")setKey(null);
+      render();
+    }
   }
 };
 
@@ -412,7 +605,7 @@ $("copyBtn").onclick=()=>{
 };
 
 /* ---------- Host mode ---------- */
-function setKey(k){hostKey=k;try{k?localStorage.setItem("raffleHostKey",k):localStorage.removeItem("raffleHostKey")}catch(e){}render()}
+function setKey(k){hostKey=k;try{k?localStorage.setItem("raffleHostKey",k):localStorage.removeItem("raffleHostKey")}catch(e){}frozenSegs=null;render()}
 $("hostToggle").onclick=()=>{if(isHost()){setKey(null)}else{$("keyCard").hidden=!$("keyCard").hidden;if(!$("keyCard").hidden)$("keyIn").focus()}};
 $("keyBtn").onclick=async()=>{
   const k=$("keyIn").value.trim();if(!k)return;
@@ -424,10 +617,11 @@ $("keyBtn").onclick=async()=>{
 };
 
 /* ---------- Boot ---------- */
+drawLights();
 if(API_URL.startsWith("PASTE")){$("list").innerHTML=`<div class="empty">Add your Apps Script web app URL at the top of index.html.</div>`;$("updated").textContent="Not connected"}
 else{
   try{const c=JSON.parse(localStorage.getItem("raffleCache")||"null");
-    if(c&&c.entries){entries=c.entries;draw=c.draw||null;loaded=true;$("updated").textContent="Showing last saved numbers · updating…"}}catch(e){}
+    if(c&&c.entries){entries=c.entries;draws=c.draws||(c.draw?[c.draw]:[]);revealCount=draws.length;loaded=true;$("updated").textContent="Showing last saved numbers · updating…"}}catch(e){}
   render();refresh();
   setInterval(()=>{if(document.visibilityState==="visible")refresh()},10000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&Date.now()-lastLoad>5000)refresh()});

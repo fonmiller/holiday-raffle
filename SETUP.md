@@ -56,11 +56,11 @@ How Venmo logging works:
 - **You** open the same link on your phone, tap **Host** at the bottom, and enter your host key. Your phone remembers it after that.
 - In host mode you can:
   - Log cash, Zelle, or "owes me" sales by hand.
-  - Award minigames in the **Minigames** panel, one game at a time (Game 1 through 5). Choose the winner from the list of names already on the ledger and tap **Award 5 tickets**. The winner gets 5 free tickets (5x the odds of one $10 ticket), and free tickets add nothing to the pot. Each game can only be awarded once, and **Undo** fixes a mistake.
+  - Award minigames in the **Minigames** panel. Each game can have as many winners as you like: choose a winner from the names on the ledger, set their free tickets with − / +, and tap **Award**. Use **+ Add winner** for more winners and **Start game N** for the next game. Free tickets add nothing to the pot. **Undo** removes one winner.
   - Mark people paid, and remove entries with a two-tap confirmation.
   - Copy a pot update to paste into the group chat.
-  - Run the draw. It warns you if money is still unpaid, closes sales, and picks a random ticket on the server.
-- Use **Clear result and redraw** only if something went wrong.
+  - Run the draw on the prize wheel. Each person's slice is sized by their tickets. **Spin for 1st place** closes sales; then keep spinning for 2nd, 3rd and beyond. A drawn ticket never comes up again, and **Skip people who already won a place** keeps one prize per person if you want that. Guests' screens spin along within about 10 seconds.
+- **Undo last spin** removes the latest place. **Reset all draws** clears every result and reopens sales, which is handy for a test spin before the real one. Tickets are never touched.
 - The Google Sheet is your backup and audit trail. Every ticket is a row.
 
 **Night-of tips:** Announce last call about 15 minutes before the draw, collect anything unpaid, then draw.

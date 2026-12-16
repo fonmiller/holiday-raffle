@@ -9,7 +9,7 @@ const ENTRY_HEADERS = ['id', 'at', 'name', 'qty', 'from', 'to', 'kind', 'paid', 
 const DRAW_HEADERS = ['ticket', 'name', 'pot', 'tickets', 'at'];
 const KINDS = ['Venmo', 'Zelle', 'Cash', 'Owes', 'Game'];
 const MINIGAMES = 5;     // number of minigames
-const GAME_TICKETS = 5;  // free tickets per minigame win (5x the odds of one $10 ticket; adds nothing to the pot)
+const GAME_TICKETS = 5;  // default free tickets per minigame winner; the host can pick 1-50 per winner. Adds nothing to the pot.
 
 /* ---------- Run this once from the editor to create your host key ---------- */
 function setAdminKey() {
@@ -24,7 +24,7 @@ function setAdminKey() {
 function doGet(e) {
   // The page asks for ?sync=1 in the background, so normal loads never wait on Gmail.
   if (e && e.parameter && e.parameter.sync) maybeSyncVenmo_();
-  return json_({ ok: true, entries: publicEntries_(readEntries_()), draw: readDraw_() });
+  return json_({ ok: true, entries: publicEntries_(readEntries_()), draw: readDraw_(), draws: readDraws_() });
 }
 
 // The public feed only carries what guests see on the page: names, ticket numbers and minigame wins.
@@ -61,7 +61,7 @@ function doPost(e) {
   if (!key || body.key !== key) return json_({ ok: false, error: 'bad_key' });
 
   // Host mode's read of the full ledger: no lock needed, nothing is written.
-  if (body.action === 'check') return json_({ ok: true, entries: readEntries_(), draw: readDraw_() });
+  if (body.action === 'check') return json_({ ok: true, entries: readEntries_(), draw: readDraw_(), draws: readDraws_() });
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -85,20 +85,23 @@ function doPost(e) {
       }
 
       case 'awardGame': {
-        // One minigame at a time: the winner gets GAME_TICKETS free tickets (5x the odds of one $10 ticket).
+        // A game can have several winners; the host picks how many free tickets each one gets.
+        // Game N opens once game N-1 has at least one winner.
         if (readDraw_()) return json_({ ok: false, error: 'closed' });
         const name = clean_(body.name, 60);
         const game = parseInt(body.game, 10);
+        const tickets = Math.max(1, Math.min(50, parseInt(body.qty, 10) || GAME_TICKETS));
         if (!name) return json_({ ok: false, error: 'missing_name' });
         if (!(game >= 1 && game <= MINIGAMES)) return json_({ ok: false, error: 'bad_game' });
         const all = readEntries_();
         // The winner must already be on the ledger; use the ledger's spelling of the name.
         const match = all.find(x => x.name.trim().toLowerCase() === name.trim().toLowerCase());
         if (!match) return json_({ ok: false, error: 'not_on_ledger' });
-        const won = all.filter(x => x.kind === 'Game').map(x => gameNumber_(x.note));
-        if (won.indexOf(game) >= 0) return json_({ ok: false, error: 'game_done' });
-        for (let g = 1; g < game; g++) if (won.indexOf(g) < 0) return json_({ ok: false, error: 'out_of_order' });
-        addEntry_(match.name.trim(), GAME_TICKETS, 'Game', 'Minigame ' + game, new Date());
+        const gameWins = all.filter(x => x.kind === 'Game');
+        if (game > 1 && !gameWins.some(x => gameNumber_(x.note) === game - 1)) return json_({ ok: false, error: 'out_of_order' });
+        const already = gameWins.some(x => gameNumber_(x.note) === game && x.name.trim().toLowerCase() === match.name.trim().toLowerCase());
+        if (already) return json_({ ok: false, error: 'already_won_game' });
+        addEntry_(match.name.trim(), tickets, 'Game', 'Minigame ' + game, new Date());
         break;
       }
 
@@ -115,22 +118,38 @@ function doPost(e) {
       }
 
       case 'draw': {
-        if (readDraw_()) return json_({ ok: false, error: 'already_drawn' });
+        // Each draw is the next place (1st, 2nd, 3rd...). A drawn ticket never comes up again.
+        // With skipWinners, people who already won a place are left out of this draw.
         const entries = readEntries_();
+        const draws = readDraws_();
+        const drawnTickets = draws.map(x => x.ticket);
+        const winners = draws.map(x => x.name.trim().toLowerCase());
         const pool = [];
-        entries.forEach(x => { for (let n = x.from; n <= x.to; n++) pool.push({ n: n, name: x.name }); });
-        // Game tickets are free: they're in the drum but add nothing to the pot.
+        entries.forEach(x => {
+          if (body.skipWinners && winners.indexOf(x.name.trim().toLowerCase()) >= 0) return;
+          for (let n = x.from; n <= x.to; n++) if (drawnTickets.indexOf(n) < 0) pool.push({ n: n, name: x.name });
+        });
+        if (!pool.length) return json_({ ok: false, error: 'no_tickets_left' });
+        // Game tickets are free: they're on the wheel but add nothing to the pot.
         const pot = entries.filter(x => x.kind !== 'Game').reduce((s, x) => s + x.qty * PRICE, 0);
-        if (!pool.length) return json_({ ok: false, error: 'no_tickets' });
         const pick = pool[Math.floor(Math.random() * pool.length)];
         const d = sheet_('Draw', DRAW_HEADERS);
-        d.getRange(2, 1, 1, 5).setValues([[pick.n, pick.name, pot, pool.length, new Date()]]);
+        d.getRange(drawRows_(d).length + 2, 1, 1, 5).setValues([[pick.n, pick.name, pot, pool.length, new Date()]]);
         break;
       }
 
       case 'undoDraw': {
+        // Removes only the most recent draw.
         const d = sheet_('Draw', DRAW_HEADERS);
-        if (d.getLastRow() >= 2) d.getRange(2, 1, 1, 5).clearContent();
+        const n = drawRows_(d).length;
+        if (n) d.getRange(n + 1, 1, 1, 5).clearContent();
+        break;
+      }
+
+      case 'resetDraws': {
+        // Clears every draw (for test spins) and reopens sales. Tickets are untouched.
+        const d = sheet_('Draw', DRAW_HEADERS);
+        if (d.getLastRow() >= 2) d.getRange(2, 1, d.getLastRow() - 1, 5).clearContent();
         break;
       }
 
@@ -138,7 +157,7 @@ function doPost(e) {
         return json_({ ok: false, error: 'unknown_action' });
     }
 
-    return json_({ ok: true, entries: readEntries_(), draw: readDraw_() });
+    return json_({ ok: true, entries: readEntries_(), draw: readDraw_(), draws: readDraws_() });
   } finally {
     lock.releaseLock();
   }
@@ -262,12 +281,24 @@ function readEntries_() {
   }));
 }
 
+// Draw rows in order (row 2 = 1st place). Stops at the first blank row.
+function drawRows_(d) {
+  if (d.getLastRow() < 2) return [];
+  const rows = d.getRange(2, 1, d.getLastRow() - 1, 5).getValues();
+  const out = [];
+  for (let i = 0; i < rows.length && rows[i][0] !== ''; i++) out.push(rows[i]);
+  return out;
+}
+
+function readDraws_() {
+  return drawRows_(sheet_('Draw', DRAW_HEADERS)).map((r, i) => ({
+    place: i + 1, ticket: Number(r[0]), name: String(r[1]), pot: Number(r[2]), tickets: Number(r[3]), at: iso_(r[4])
+  }));
+}
+
+// First draw, or null. Any draw closes ticket sales.
 function readDraw_() {
-  const d = sheet_('Draw', DRAW_HEADERS);
-  if (d.getLastRow() < 2) return null;
-  const r = d.getRange(2, 1, 1, 5).getValues()[0];
-  if (r[0] === '') return null;
-  return { ticket: Number(r[0]), name: String(r[1]), pot: Number(r[2]), tickets: Number(r[3]), at: iso_(r[4]) };
+  return readDraws_()[0] || null;
 }
 
 function rowOf_(sh, id) {
