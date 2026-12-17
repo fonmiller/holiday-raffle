@@ -103,6 +103,14 @@ input[type=text],input[type=password]{flex:1 1 180px;min-width:0;font:inherit;pa
 .drawbox>*:not(#fx){position:relative;z-index:1}
 #fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .draw-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.odds-board{display:flex;flex-direction:column;gap:8px;text-align:left}
+.odds-board ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.odds-board li{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;padding:10px 6px 9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0}
+.odds-board .rank{position:relative;width:38px;height:38px;border-radius:50%;box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--medal);flex:none}
+.odds-board .rank b{position:absolute;right:-7px;top:-7px;width:18px;height:18px;border-radius:50%;background:var(--medal);color:#2a1b00;font:800 11px/18px var(--body);text-align:center}
+.odds-board .nm{font-family:var(--display);font-weight:800;font-size:clamp(14px,4.4vw,19px);text-transform:uppercase;line-height:1.05;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.odds-board .pc{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.odds-board .pc strong{display:block;color:var(--ink);font-size:17px;font-family:var(--display);font-weight:800}
 .wheel-wrap{position:relative;width:min(100%,380px);aspect-ratio:1;margin:0 auto}
 .wheel-wrap canvas{display:block;width:100%;height:100%}
 .hub{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:25%;aspect-ratio:1;border-radius:50%;
@@ -214,6 +222,10 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-s
   <section class="card drawbox" aria-labelledby="drawH">
     <canvas id="fx" aria-hidden="true"></canvas>
     <div class="draw-head"><h2 id="drawH">The draw</h2><button class="link" id="soundBtn" aria-pressed="true">Sound on</button></div>
+    <section class="odds-board" id="oddsBoard" aria-label="Best odds on the wheel" hidden>
+      <div class="label" id="oddsTitle">Best odds on the wheel</div>
+      <ol id="oddsList"></ol>
+    </section>
     <div class="wheel-wrap">
       <canvas id="wheel" role="img" aria-label="Prize wheel, one slice per person, sized by their tickets"></canvas>
       <div class="hub num" id="hub" aria-live="polite">—</div>
@@ -307,7 +319,7 @@ function apply(res){
   if(!spinning)revealCount=draws.length;
   try{localStorage.setItem("raffleCache",JSON.stringify({entries,draws,at:lastLoad}))}catch(e){}
   $("updated").textContent="Updated "+new Date().toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
-  if(oneNew){spinning=true;revealCount=draws.length-1;startSpin(segsBefore);landOn(draws[draws.length-1],()=>{spinning=false;revealCount=draws.length;render()})}
+  if(oneNew){spinning=true;revealCount=draws.length-1;startSpin(segsBefore,draws.length===1);landOn(draws[draws.length-1],()=>{spinning=false;revealCount=draws.length;render()})}
   render();
 }
 // Guests read the public feed (names and ticket numbers only).
@@ -507,8 +519,15 @@ function fanfare(){[[523.25,0],[659.25,.13],[783.99,.26],[1046.5,.39],[1318.5,.5
 function updateSoundBtn(){$("soundBtn").textContent=soundOn?"Sound on":"Sound off";$("soundBtn").setAttribute("aria-pressed",soundOn)}
 
 /* Motion */
-function startSpin(segs){frozenSegs=segs;highlight=null;spinMsg="Spinning…";$("winner").className="winner";anim={mode:"free",v:10}}
+// First place gets the grand spin: 6 s at full speed, then a 15 s slowdown whose last second
+// crawls over the edge into the winning slice. Later places use the regular spin.
+const GRAND={full:6000,slow:14000,crawl:1000};
+function startSpin(segs,grand){frozenSegs=segs;highlight=null;spinMsg=grand?"Spinning for 1st place…":"Spinning…";$("winner").className="winner";
+  anim={mode:"free",v:10,grand:!!grand,minUntil:performance.now()+(grand?GRAND.full:0)}}
 function landOn(d,done){
+  // Hold the full-speed phase until its minimum time is up; the frame loop lands it then.
+  if(anim&&anim.mode==="free"&&performance.now()<anim.minUntil){anim.pending=[d,done];return}
+  if(anim&&anim.grand)return grandLand(d,done);
   const segs=frozenSegs||computeSegs(false),sg=segs.find(x=>x.ticket===d.ticket)||segs.find(x=>x.key===keyOf(d.name));
   const finish=()=>{anim=null;vel=0;highlight=sg?sg.ticket:null;spinMsg="";celebrateUntil=performance.now()+3200;
     if(!reduceMotion())burst();fanfare();done&&done();
@@ -525,11 +544,41 @@ function landOn(d,done){
   dist+=((target-(wheelR+dist))%TAU+TAU)%TAU;
   anim={mode:"land",R0:wheelR,dist,D,t0:performance.now(),finish};
 }
+function landFinish(sg,done){
+  return ()=>{anim=null;vel=0;highlight=sg?sg.ticket:null;spinMsg="";celebrateUntil=performance.now()+3200;
+    if(!reduceMotion())burst();fanfare();done&&done();
+    const w=$("winner");w.className="winner";void w.offsetWidth;w.className="winner pop"};
+}
+function grandLand(d,done){
+  const segs=frozenSegs||computeSegs(false),sg=segs.find(x=>x.ticket===d.ticket)||segs.find(x=>x.key===keyOf(d.name));
+  const finish=landFinish(sg,done);
+  if(!sg){finish();return}
+  const span=sg.a1-sg.a0;
+  // Stop a hair past the edge into the winning slice (the pointer enters a slice at its a1 edge).
+  const inside=segs.length<2?span/2:Math.min(span*0.3,Math.max(span*0.06,0.012));
+  const pos=sg.a1-inside,target=((-Math.PI/2-pos)%TAU+TAU)%TAU;
+  if(reduceMotion()){wheelR=target;finish();return}
+  // Phase B (last second): creep dB radians from inside the previous slice, over the edge, to a stop.
+  const dB=segs.length<2?0.05:inside+span*0.25,TB=GRAND.crawl/1000,vc=2*dB/TB;
+  // Phase A (14 s): slow from full speed v0 to the creep speed vc, ending exactly dB short of the target.
+  const v0=anim.v,T=GRAND.slow/1000,base=vc*T+(v0-vc)*T/5;
+  const S=base+(((target-dB-wheelR)-base)%TAU+TAU)%TAU;
+  const k1=(v0-vc)*T/(S-vc*T); // exponent+1 of the velocity curve, about 4.2 to 5
+  anim={mode:"grand",R0:wheelR,t0:performance.now(),T,TB,v0,vc,S,k1,dB,finish};
+}
 let lastFrame=0;
 function frame(now){
   const dt=Math.min(0.05,(now-(lastFrame||now))/1000);lastFrame=now;const prevR=wheelR;
   if(anim){
-    if(anim.mode==="free")wheelR+=anim.v*dt;
+    if(anim.mode==="free"){wheelR+=anim.v*dt;
+      if(anim.pending&&now>=anim.minUntil){const [d,done]=anim.pending;anim.pending=null;landOn(d,done)}}
+    else if(anim.mode==="grand"){
+      // Velocity falls smoothly from v0 to vc over T, then eases to zero over the final crawl. Never reverses.
+      const a=anim,t=(now-a.t0)/1000;
+      if(t<a.T){wheelR=a.R0+a.vc*t+(a.v0-a.vc)*a.T/a.k1*(1-Math.pow(1-t/a.T,a.k1));
+        spinMsg=t<a.T*0.5?"Slowing down…":"Here it comes…"}
+      else if(t<a.T+a.TB){const u=(t-a.T)/a.TB;wheelR=a.R0+a.S+a.dB*(1-(1-u)*(1-u));spinMsg="…"}
+      else{wheelR=((a.R0+a.S+a.dB)%TAU+TAU)%TAU;a.finish()}}
     else{
       // Long ease-out: fast at first, then a slow crawl over the last few slices. Never reverses.
       const p=Math.min(1,(now-anim.t0)/anim.D),e=1-Math.pow(1-p,5);wheelR=anim.R0+anim.dist*e;
@@ -583,6 +632,25 @@ function render(){
   }
 }
 
+// Texture swatch matching an owner's slices on the wheel
+function hexA(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`}
+function swatchCSS(st){const A=hexA(st.accent,.55),B=st.base;
+  if(st.tex==="candy")return `repeating-linear-gradient(45deg,${B} 0 5px,${A} 5px 8px)`;
+  if(st.tex==="snow")return `radial-gradient(${hexA(st.accent,.85)} 1.4px,transparent 1.8px) 0 0/7px 7px,${B}`;
+  if(st.tex==="ribbon")return `repeating-radial-gradient(circle at 50% 50%,${B} 0 4px,${A} 4px 6px)`;
+  if(st.tex==="plaid")return `linear-gradient(90deg,${hexA(st.accent,.3)} 30%,transparent 30%) 0 0/11px 11px,linear-gradient(${hexA(st.accent,.3)} 30%,transparent 30%) 0 0/11px 11px,${B}`;
+  return B}
+// Top three owners by tickets still on the wheel (frozen during a spin)
+function renderOdds(segs){
+  const m=new Map();for(const x of segs){const p=m.get(x.key)||{label:x.label,style:x.style,n:0};p.n++;m.set(x.key,p)}
+  const total=segs.length,list=[...m.values()].sort((a,b)=>b.n-a.n||a.label.localeCompare(b.label));
+  $("oddsBoard").hidden=list.length<2;if(list.length<2)return;
+  const top=list.slice(0,3),medals=["#f2c35a","#c9d3db","#d08a4e"];
+  const tiedPast=list.length>3&&list[3].n===list[2].n;
+  $("oddsTitle").textContent=revealCount||spinning?`Best odds for ${ord(revealCount+1)} place`:"Best odds on the wheel";
+  $("oddsList").innerHTML=top.map((p,i)=>`<li style="--medal:${medals[i]}"><span class="rank" style="background:${swatchCSS(p.style)}"><b>${i+1}</b></span>
+    <span class="nm">${esc(p.label)}</span><span class="pc"><strong>${(p.n/total*100).toFixed(p.n/total<0.1?1:0)}%</strong>${p.n} ticket${p.n>1?"s":""}${i===2&&tiedPast?" · tied":""}</span></li>`).join("");
+}
 function renderDraw(T,host){
   const shown=draws.slice(0,revealCount);
   const last=shown[shown.length-1];
@@ -590,6 +658,7 @@ function renderDraw(T,host){
   if(spinning){$("hub").innerHTML="?";$("winner").textContent=spinMsg||"Spinning…"}
   else if(last){$("hub").innerHTML=`#${last.ticket}<small>ticket</small>`;$("winner").textContent=`${ord(last.place||shown.length)} place: ${last.name}`}
   else{$("hub").innerHTML=loaded?`${remaining}<small>tickets</small>`:"…";$("winner").textContent="";$("winner").className="winner"}
+  renderOdds(spinning&&frozenSegs?frozenSegs:computeSegs(host&&skipWinners));
   $("results").innerHTML=shown.map((d,i)=>`<li><span class="place">${ord(i+1)}</span><strong>${esc(d.name)}</strong><span class="tix">#${d.ticket}</span></li>`).join("");
   $("results").hidden=!shown.length;
   $("drawHint").hidden=!!shown.length||spinning;
@@ -728,7 +797,7 @@ $("drawCtl").onclick=async e=>{
   if(id==="resetYes"){drawArmed=null;frozenSegs=null;highlight=null;wheelR=0;act("resetDraws",{});return}
   if(id==="drawYes"){
     drawArmed=null;spinning=true;revealCount=draws.length;
-    startSpin(computeSegs(skipWinners));render();
+    startSpin(computeSegs(skipWinners),draws.length===0);render();
     let res=null;try{res=await post("draw",{skipWinners})}catch(err){}
     if(res&&res.ok){
       const nd=drawsOf(res),d=nd[nd.length-1];
