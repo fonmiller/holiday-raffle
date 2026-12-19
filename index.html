@@ -58,6 +58,13 @@ button{font:inherit;cursor:pointer}
 .split{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px}
 .split b{font-family:var(--mono)}
 
+.card.buy{flex-direction:row;align-items:center;gap:18px}
+.buy .qr{flex:none;width:168px;height:168px;padding:8px;background:#fff;border-radius:10px;border:3px solid var(--gold);image-rendering:pixelated}
+.buy-text{display:flex;flex-direction:column;gap:8px;min-width:0}
+.buy-text p{margin:0;font-size:14px}
+.buy-text .memo{background:var(--gold-soft);border-radius:8px;padding:8px 10px;font-size:13px}
+.buy .buy-btn{display:inline-block;width:auto;text-align:center;text-decoration:none;align-self:flex-start;padding:11px 18px}
+@media (max-width:520px){.card.buy{flex-direction:column;text-align:center}.buy .buy-btn{align-self:stretch;width:100%}}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:14px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 input[type=text],input[type=password]{flex:1 1 180px;min-width:0;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
@@ -167,6 +174,16 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-s
       <span>Bought <b id="sPaid">$0</b></span>
       <span>Free game tickets <b id="sGame">0</b></span>
       <span class="host-only" hidden>Still to collect <b id="sOwed">$0</b></span>
+    </div>
+  </section>
+
+  <section class="card buy" id="buyCard" aria-labelledby="buyH">
+    <img class="qr" src="venmo-qr.svg" width="168" height="168" alt="QR code that opens Venmo to pay @Chaniya-Miller">
+    <div class="buy-text">
+      <h2 id="buyH">Buy more tickets</h2>
+      <p>Scan with your phone camera to Venmo <b>@Chaniya-Miller</b>. Every $10 is one ticket.</p>
+      <p class="memo">Write <b>raffle</b> in the Venmo note so your tickets show up here automatically.</p>
+      <a class="primary buy-btn" href="https://venmo.com/code?user_id=2324870008406016915&amp;created=1797644806.684462" target="_blank" rel="noopener">Open Venmo</a>
     </div>
   </section>
 
@@ -624,6 +641,7 @@ function render(){
       return `<div class="entry"><div class="who"><strong>${esc(p.name)}</strong><span class="meta">${sub}</span></div><span class="odds">${pct.toFixed(1)}%</span><span class="amt num">${p.n} tix</span><div class="bar"><i style="width:${pct}%"></i></div></div>`}).join("")+`</div>`;
   }
 
+  $("buyCard").hidden=closed();
   renderDraw(T,host);
   if(host){
     if(!document.activeElement||document.activeElement.id!=="gameName")renderGames();
